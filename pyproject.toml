@@ -1,0 +1,90 @@
+[build-system]
+# Cython: the exact Qn kernel (src/fluxit/steps/raw/qc_tests/_qn.pyx) is a
+# compiled extension, declared in setup.py. setuptools 77 is the first to
+# read the SPDX `license` string and `license-files` (PEP 639).
+requires = ["setuptools>=77.0", "Cython>=3.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fluxit"
+version = "0.1.0"
+description = "Eddy covariance data processing pipeline"
+requires-python = ">=3.11"
+license = "BSD-3-Clause-LBNL"
+license-files = ["LICENSE"]
+dependencies = [
+    "numpy>=2.0",
+    "pandas>=2.0",
+    "scipy>=1.13",
+    "diptest>=0.10",
+    "Pint>=0.24",
+    "pyarrow>=15",
+    "timezonefinder>=6",
+    "pytz",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+    "hypothesis>=6.0",
+    "ruff>=0.15",
+    # tests/test_qn_kernel.py pins the compiled Qn to statsmodels' kernel, the
+    # code it derives from; the package itself does not import statsmodels.
+    "statsmodels>=0.14",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.cibuildwheel]
+# The wheels a release ships (.github/workflows/wheels.yml): CPython 3.11-3.13
+# (requires-python), 64-bit, manylinux (glibc) rather than musllinux. The test
+# runs in an empty folder against the installed wheel, in two commands. The
+# first fails a wheel whose compiled kernels did not make it in, or which lacks
+# a registry: it imports the three extensions, checks every module uses them,
+# and loads each registry the package ships through the engine's own loader
+# and asserts it is not empty, because the .ini loaders return an empty
+# registry for a missing file rather than raise. The trailing backslashes are
+# TOML's: the value is one line. tests/test_package_data.py runs it. The
+# second runs the data-free kernel tests copied there (test-sources): each
+# kernel against its Python version, and the "in use" tests. statsmodels is
+# test_qn_kernel.py's, not the package's.
+build = "cp311-* cp312-* cp313-*"
+skip = "*-musllinux_* *_i686 *-win32"
+test-requires = ["pytest", "statsmodels>=0.14"]
+test-sources = [
+    "tests/test_kernels_parity.py",
+    "tests/test_qn_kernel.py",
+    "tests/test_fit_ar_parity.py",
+    "tests/test_vitale21.py",
+]
+test-command = [
+"""\
+python -c "\
+import pathlib; \
+import fluxit.steps.raw.qc_tests._qn, fluxit.steps.raw._despike_kernels, fluxit.steps.raw._timelag_kernels; \
+from fluxit import config, instruments, metadata, metadata_keys, species; \
+from fluxit.steps.raw.qc_tests import _common as C; \
+from fluxit.steps.raw import despike_raw_data as D, compensate_timelag_vitale as V; \
+assert C.QN_KERNEL == 'fluxit' and D.DESPIKE_KERNELS == 'fluxit' and D._WINDOW_KERNEL and V.TIMELAG_KERNELS == 'fluxit'; \
+here = pathlib.Path(); \
+assert species.load_species_registry(), 'species.ini'; \
+assert instruments.registry_entries(), 'instruments.ini'; \
+assert metadata.load_metadata_types(None, here), 'metadata_types.ini'; \
+assert config.load_config_types(str(config._default_config_types_path()), here), 'config_types.ini'; \
+assert metadata_keys.load(), 'metadata_keys.toml'\
+"\
+""",
+"pytest -q -p no:cacheprovider tests",
+]
+
+[tool.setuptools.package-data]
+# The registries FluxIT opens beside its modules at run time (species,
+# instruments, metadata_types and config_types .ini; the key schema). A file
+# not named here is left out of every wheel; tests/test_package_data.py.
+"fluxit" = ["*.ini", "metadata_keys.toml"]
+"fluxit.steps.raw" = ["*.pyx"]
+"fluxit.steps.raw.qc_tests" = ["*.pyx"]
+
+[tool.ruff]

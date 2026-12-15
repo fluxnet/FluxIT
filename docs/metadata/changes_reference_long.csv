@@ -1,0 +1,15 @@
+timestamp_utc,key,value
+2024-03-15T10:00:00Z,instrument.A.height,3.60
+2024-03-15T10:00:00Z,Site.canopy_height,1.20
+2024-05-01T00:00:00Z,metadata.defaults.profile_id,reference_v2
+2024-05-01T00:00:00Z,instrument.B.tube_length,100.0
+2024-05-01T00:00:00Z,instrument.B.physical_delay.CO2,400
+2024-05-01T00:00:00Z,instrument.B.physical_delay.H2O,600
+2024-06-10T12:30:00Z,instrument.B.id,LI7200_spare
+2024-06-10T12:30:00Z,calibration.B.serial_number,72H-1140
+2024-06-10T12:30:00Z,calibration.B.CO2,"1.00312e+02, 2.31002e+04, 4.09870e+06, 8.40115e+07, -1.81100e+10"
+2024-06-10T12:30:00Z,calibration.B.H2O,"5.70980e+03, 4.60011e+06, -1.08750e+08"
+2024-06-10T12:30:00Z,calibration.B.calibrated_on,2024-06-05
+2024-10-27T09:00:00Z,instrument.A.id,CSAT3B_main
+2024-10-27T09:00:00Z,instrument.A.model,csat3b
+2025-01-01T00:00:00Z,Site.sampling_frequency,10

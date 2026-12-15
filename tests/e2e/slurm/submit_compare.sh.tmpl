@@ -1,0 +1,32 @@
+#!/bin/bash
+#SBATCH --job-name={job_name}
+#SBATCH --partition=ONEFLUX
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=1
+#SBATCH --mem=4G
+#SBATCH --time=00:30:00
+#SBATCH --output={bundle_dir}/slurm_logs/compare-%j.log
+#SBATCH --chdir={bundle_dir}
+#SBATCH --mail-type=end,fail
+#SBATCH --mail-user={mail_user}
+
+set -euo pipefail
+
+echo "Host       : $(hostname -f)"
+echo "Job ID     : ${{SLURM_JOB_ID:-<unset>}}"
+echo "Started    : $(date -Iseconds)"
+echo "Bundle     : {bundle_dir}"
+echo
+
+# Cap BLAS so matplotlib/pandas inside e2e_compare don't oversubscribe
+# the single cpu Slurm allocated us.
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
+
+cd {fluxit_root}
+# e2e_compare.py natively writes <bundle>/comparison_report.txt and
+# <repo>/tests/e2e/configs/<bundle_name>/comparison_report.pdf — no
+# tee needed.
+{venv}/bin/python tests/e2e/e2e_compare.py {bundle_dir}
+
+echo
+echo "Finished   : $(date -Iseconds)"
