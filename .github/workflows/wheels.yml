@@ -1,0 +1,94 @@
+name: Wheels
+
+# The packages a release ships: binary wheels, so nobody needs a C compiler
+# for the compiled kernels (setup.py), and the sdist. cibuildwheel builds
+# CPython 3.11-3.13 on each system -- Windows x86-64, macOS x86-64 and arm64,
+# Linux x86-64 inside the manylinux containers -- and tests every wheel
+# installed, away from the repository ([tool.cibuildwheel] in pyproject.toml):
+# the three extensions must import, so a release never ships the slow Python
+# paths by accident, and the data-free kernel tests run. The last job attaches
+# everything to the release that started the run. Run by hand
+# (workflow_dispatch), the files are the run's artefacts only.
+# docs/RELEASING.md says how a release is made.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wheels:
+    name: wheels (${{ matrix.os }}, ${{ matrix.archs }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            archs: AMD64
+          - os: ubuntu-latest
+            archs: x86_64
+          # Each macOS architecture on its own runner, so each wheel is
+          # tested on the machine it is for.
+          - os: macos-15-intel
+            archs: x86_64
+          - os: macos-14
+            archs: arm64
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build and test wheels
+        uses: pypa/cibuildwheel@v4.2.1
+        env:
+          CIBW_ARCHS: ${{ matrix.archs }}
+
+      - name: Upload wheels
+        uses: actions/upload-artifact@v4
+        with:
+          name: wheels-${{ matrix.os }}-${{ matrix.archs }}
+          path: ./wheelhouse/*.whl
+          if-no-files-found: error
+
+  sdist:
+    name: sdist
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+
+      - name: Build the sdist
+        run: uv build --sdist --out-dir dist
+
+      - name: Upload sdist
+        uses: actions/upload-artifact@v4
+        with:
+          name: sdist
+          path: ./dist/*.tar.gz
+          if-no-files-found: error
+
+  attach:
+    name: attach to the release
+    needs: [wheels, sdist]
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download every wheel and the sdist
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Attach them to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ github.event.release.tag_name }}" dist/* --clobber --repo "${{ github.repository }}"

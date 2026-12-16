@@ -1,8 +1,5 @@
 # FluxIT
 
-$\color{red}{\text{CODE COMING SOON - STAY TUNED!}}$
-
-
 **Eddy covariance processing: from raw high-frequency data and a station's
 history to half-hourly fluxes.**
 
@@ -65,23 +62,55 @@ A run has four phases, which are also FluxIT's four commands:
 4. **Process** computes the fluxes, using those assessments.
 
 The processing chain covers instrument diagnostics, physical thresholds,
-despiking, interpolation, coordinate rotation (double, triple, planar fit
+despiking, interpolation, coordinate rotation (double, planar fit
 by sector), detrending, time-lag compensation, spectral and density
 corrections, the statistical quality control of Vitale et al. (2020), and
 random uncertainty.
 
 ## Install
 
+FluxIT needs Python 3.11 or later. Each release on the
+[Releases page](https://github.com/fluxnet/FluxIT/releases) carries
+ready-built packages (wheels) for Windows, macOS and Linux and for
+Python 3.11 to 3.13. Download the one for your system and Python version
+and install it:
+
+    pip install fluxit-<version>-<python>-<system>.whl
+
+No compiler is needed.
+
+## Run
+
+    python -m fluxit.validate_metadata --project-settings project.ini
+    python -m fluxit.run --project-settings project.ini
+
+## Develop
+
+To work on the code, clone the repository and install it with
+[uv](https://github.com/astral-sh/uv):
+
     git clone https://github.com/fluxnet/FluxIT.git
     cd FluxIT
     uv sync --frozen
 
-FluxIT needs Python 3.11 or later and uses [uv](https://github.com/astral-sh/uv).
+and run FluxIT with `uv run`, for example
+`uv run python -m fluxit.run --project-settings project.ini`.
 
-## Run
+Three steps (the Qn estimator, despiking and the time-lag fit) have
+versions compiled from C. Without a C compiler they are skipped at
+install: FluxIT runs their Python versions, slower on long records, and
+says so with a warning. To build the compiled versions, install a C
+compiler:
 
-    uv run python -m fluxit.validate_metadata --project-settings project.ini
-    uv run python -m fluxit.run --project-settings project.ini
+- Windows: [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/),
+  with the "Desktop development with C++" workload
+- macOS: `xcode-select --install`
+- Linux: gcc, for example `sudo apt install build-essential` (Debian,
+  Ubuntu) or `sudo dnf install gcc` (Fedora)
+
+then reinstall FluxIT:
+
+    uv sync --frozen --reinstall-package fluxit
 
 ## Documentation
 
@@ -90,6 +119,7 @@ FluxIT needs Python 3.11 or later and uses [uv](https://github.com/astral-sh/uv)
 - `docs/metadata/`: writing the metadata from your own station records
 - `docs/DESIGN.md`: the science, the equations and the design decisions
 - `docs/ARCHITECTURE.md`: the code's architecture, for developers
+- `docs/ROADMAP.md`: what is planned and what FluxIT does not do yet
 
 ## License
 

@@ -1,0 +1,1102 @@
+# FluxIT metadata keys -- the machine-readable schema of the metadata INI.
+#
+# One [[key]] per key the engine reads, as docs/metadata/metadata_reference.ini
+# describes it in comments: its name, its unit, what it means, the values the
+# engine accepts and what it does when the key is absent. Read it with
+# fluxit.metadata_keys.load(); tests/test_metadata_keys.py holds it equal to
+# the keys the validator accepts (fluxit.validate_metadata) and to the
+# reference file.
+#
+# Fields of a key:
+#   section   the section it lives in; <HANDLE>, <VID>, <NAME> stand for any
+#             instrument handle, variable id or profile/variable name
+#   kind      the section kind (fluxit.validate_metadata.classify_key)
+#   name      the key; <GAS> stands for a species of species.ini
+#   type      text | number | integer | boolean | choice | list | numbers
+#   unit      the unit of a number, a string the unit registry (Pint) parses;
+#             "" for none (a dimensionless number, text, a token)
+#   meaning   what the key says, in a sentence or two
+#   accepted  the values the engine accepts: a range, a vocabulary, a grammar
+#   values    the closed vocabulary of a choice key ([] when there is none)
+#   absent    what the engine does when the key is not declared; "" where
+#             the reference does not say
+#   checks   the codes of the checks (fluxit.metadata_validation,
+#             fluxit.validate_metadata) that look at the key
+#
+# A timeline key may change at any instant: every key here may, in the change
+# log or the overrides file, addressed as section.key (instrument.A.height).
+
+schema_version = 1
+source = "docs/metadata/metadata_reference.ini"
+
+# ── [Site] ──────────────────────────────────────────────────────────────────
+
+[[key]]
+section = "Site"
+kind = "Site"
+name = "name"
+type = "text"
+unit = ""
+meaning = "The station's name, free text."
+accepted = "any text"
+values = []
+absent = "nothing: read by nothing in the engine; the gate and the converters echo it"
+checks = []
+
+[[key]]
+section = "Site"
+kind = "Site"
+name = "latitude"
+type = "number"
+unit = "deg"
+meaning = "Latitude in decimal degrees, north positive. The solar position (NIGHT, SW_IN_POT) and the integral turbulence characteristics need it."
+accepted = "a number in -90..90"
+values = []
+absent = "REQUIRED"
+checks = ["site-latitude-missing", "site-latitude-invalid"]
+
+[[key]]
+section = "Site"
+kind = "Site"
+name = "longitude"
+type = "number"
+unit = "deg"
+meaning = "Longitude in decimal degrees, east positive (solar position)."
+accepted = "a number in -180..180"
+values = []
+absent = "REQUIRED"
+checks = ["site-longitude-missing", "site-longitude-invalid"]
+
+[[key]]
+section = "Site"
+kind = "Site"
+name = "elevation"
+type = "number"
+unit = "m"
+meaning = "Metres above sea level: the barometric-pressure fallback when no pressure is measured, and BADM_LOCATION_ELEV in the output."
+accepted = "a number; a value outside -500..9000 m is treated as missing (the -9999 sentinel of some EddyPro files)"
+values = []
+absent = "the pressure fallback uses sea-level pressure"
+checks = ["site-elevation-invalid", "site-elevation-implausible"]
+
+[[key]]
+section = "Site"
+kind = "Site"
+name = "utc_offset"
+type = "text"
+unit = ""
+meaning = "Local STANDARD time minus UTC, never daylight time."
+accepted = "+HH:MM, -HH:MM, +H, UTC+1, UTC-05:30, and 0 or UTC for UTC itself; not a bare 1, +0100 or a zone name (CET)"
+values = []
+absent = "inferred from latitude and longitude (timezonefinder), with a warning on every run"
+checks = ["site-utc-offset-invalid"]
+
+[[key]]
+section = "Site"
+kind = "Site"
+name = "input_timestamp"
+type = "choice"
+unit = ""
+meaning = "What the time in a raw file's NAME, and a logger's own sample stamps, are expressed in: local standard time, UTC, or a fixed offset of the clock's own (input_timestamp_offset) -- a logger left on daylight time for the whole record."
+accepted = "local_standard | utc | fixed_offset; local_with_dst is recognised by the parser and refused by the engine (no DST rules: a record that crosses a change is none of these)"
+values = ["local_standard", "utc", "fixed_offset"]
+absent = "local_standard is assumed, with a warning"
+checks = ["site-input-timestamp-invalid", "site-input-timestamp-offset-missing"]
+
+[[key]]
+section = "Site"
+kind = "Site"
+name = "input_timestamp_offset"
+type = "text"
+unit = ""
+meaning = "The raw clock's own offset from UTC (clock time minus UTC) under input_timestamp = fixed_offset: -06:00 for a logger kept on MDT, whatever the site's standard time (utc_offset). Read under fixed_offset only."
+accepted = "the grammar of utc_offset: +HH:MM, -HH:MM, +H, UTC+1, UTC-05:30, and 0 or UTC"
+values = []
+absent = "under fixed_offset, an error: onboarding stops, there is no offset to assume; under another convention, nothing"
+checks = ["site-input-timestamp-offset-invalid", "site-input-timestamp-offset-unread", "site-input-timestamp-offset-missing"]
+
+[[key]]
+section = "Site"
+kind = "Site"
+name = "input_timestamp_reference"
+type = "choice"
+unit = ""
+meaning = "Whether the time in the file name marks the START or the END of the file."
+accepted = "start | end"
+values = ["start", "end"]
+absent = "start is assumed, with a warning"
+checks = ["site-input-timestamp-reference-invalid"]
+
+[[key]]
+section = "Site"
+kind = "Site"
+name = "file_name_template"
+type = "text"
+unit = ""
+meaning = "How the file name encodes its time."
+accepted = "a year (yyyy, or yy: 69-99 are 1969-1999, 00-68 are 2000-2068), a date (mm the month and dd the day, or ddd the day of the year, 001 = 1 January), HH and MM (the minute), each once; every other character is fixed text that must match the name exactly, except ?, which matches any one character, so the template has the name's length, extension included"
+values = []
+absent = "[project] file_name_template is used; when both are set the project file's wins"
+checks = ["site-file-name-template-invalid"]
+
+[[key]]
+section = "Site"
+kind = "Site"
+name = "file_duration"
+type = "number"
+unit = "min"
+meaning = "How long one raw file lasts: acquisition metadata, not the flux averaging period ([time] slot_minutes in project.ini)."
+accepted = "a bare positive number of minutes (30, never '30 minutes')"
+values = []
+absent = "30, with a warning"
+checks = ["site-file-duration-invalid"]
+
+[[key]]
+section = "Site"
+kind = "Site"
+name = "sampling_frequency"
+type = "number"
+unit = "Hz"
+meaning = "The acquisition rate; wins over the project's raw.sample_hz."
+accepted = "a positive number"
+values = []
+absent = "raw.sample_hz of the project; with neither, onboarding stops"
+checks = ["site-sampling-frequency-invalid"]
+
+[[key]]
+section = "Site"
+kind = "Site"
+name = "measurement_height"
+type = "number"
+unit = "m"
+meaning = "Metres above ground, read only for a sonic or an integrated instrument that declares no height of its own."
+accepted = "a positive number"
+values = []
+absent = "not read for a sonic that declares its own height"
+checks = []
+
+[[key]]
+section = "Site"
+kind = "Site"
+name = "canopy_height"
+type = "number"
+unit = "m"
+meaning = "Canopy height; the displacement height follows as 0.67 x canopy_height unless displacement_height is declared. Written as BADM_HEIGHTC."
+accepted = "a number, zero or positive"
+values = []
+absent = "with no displacement_height either, the engine warns once and uses no displacement (z instead of z - d)"
+checks = []
+
+[[key]]
+section = "Site"
+kind = "Site"
+name = "displacement_height"
+type = "number"
+unit = "m"
+meaning = "Explicit displacement height; wins over the 0.67 x canopy_height rule. Written as DISPLACEMENT_HEIGHT."
+accepted = "a number"
+values = []
+absent = "0.67 x canopy_height; with no canopy_height either, no displacement (z instead of z - d), with a warning"
+checks = []
+
+[[key]]
+section = "Site"
+kind = "Site"
+name = "roughness_length"
+type = "number"
+unit = "m"
+meaning = "Roughness length, written to the output as ROUGHNESS_LENGTH; read by nothing else."
+accepted = "a number"
+values = []
+absent = "ROUGHNESS_LENGTH is missing in the output"
+checks = []
+
+[[key]]
+section = "Site"
+kind = "Site"
+name = "magnetic_offset"
+type = "number"
+unit = "deg"
+meaning = "Magnetic declination, east of true north positive: added to the reported wind direction (WD), nowhere else. Every angle you enter (north_offset, wind-sector ranges, separations) is read against magnetic north; declare 0 if you took them all against geographic north."
+accepted = "a number"
+values = []
+absent = "0"
+checks = []
+
+[[key]]
+section = "Site"
+kind = "Site"
+name = "logger_swver"
+type = "text"
+unit = ""
+meaning = "The logger's software version, written as LOGGER_SWVER_MAJOR / _MINOR / _REVISION."
+accepted = "major.minor.revision, integers; other text is skipped (a debug message), never an error"
+values = []
+absent = "the LOGGER_SWVER columns are not written"
+checks = []
+
+# ── [project] (the pair's own) ─────────────────────────────────────────────
+
+[[key]]
+section = "project"
+kind = "project"
+name = "file_name_template"
+type = "text"
+unit = ""
+meaning = "A file-name template, as Site.file_name_template; the GHG scrape writes here the one it derives from the archive names."
+accepted = "the grammar of Site.file_name_template"
+values = []
+absent = "files are placed by the project file's [project] file_name_template, else Site.file_name_template"
+checks = []
+
+# ── [instrument.<HANDLE>] ──────────────────────────────────────────────────
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "id"
+type = "text"
+unit = ""
+meaning = "The unit's name in the station's log; changes on a swap, so the record says which unit was up. Read by nothing in the engine."
+accepted = "any text"
+values = []
+absent = "nothing"
+checks = []
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "type"
+type = "choice"
+unit = ""
+meaning = "The instrument's role."
+accepted = "anemometer | gas_analyzer | integrated (one head giving wind and gas), exactly, lower case"
+values = ["anemometer", "gas_analyzer", "integrated"]
+absent = ""
+checks = ["instrument-type-invalid"]
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "model"
+type = "text"
+unit = ""
+meaning = "The registry entry (src/fluxit/instruments.ini): its coordinate convention, path and response specs and diagnostic policy. A key declared in the section overrides the registry."
+accepted = "one of the registry's names, case- and separator-insensitive (HS-50, hs_50, hs 50), or custom (no entry, every spec declared); none (EddyPro's token for a model never set) is refused"
+values = []
+absent = "allowed and reported: nothing comes from the registry"
+checks = ["instrument-model-unknown", "instrument-no-model", "instrument-specs-missing"]
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "manufacturer"
+type = "text"
+unit = ""
+meaning = "The maker; overrides the registry's. Echoed as MANUFACTURER_SA (a sonic) or MANUFACTURER_GA_<gas> (an analyser)."
+accepted = "any text"
+values = []
+absent = "the registry's"
+checks = []
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "instrument"
+type = "text"
+unit = ""
+meaning = "The unit's own model name, echoed as BADM_INST_MODEL_SA / BADM_INST_MODEL_GA_<gas> in place of model; the name to show when model is custom or generic."
+accepted = "any text"
+values = []
+absent = "model is echoed"
+checks = []
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "height"
+type = "number"
+unit = "m"
+meaning = "Metres above ground: the sonic's z (stability, ITC, footprint). Read for a sonic or an integrated instrument only. Echoed as BADM_INST_HEIGHT_SA."
+accepted = "a positive number"
+values = []
+absent = "Site.measurement_height"
+checks = []
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "north_offset"
+type = "number"
+unit = "deg"
+meaning = "The mounting offset only, against local magnetic north like every angle you enter (against true north under angle_frame = geographic): added to the wind direction in the sonic's own frame to give the magnetic direction (Site.magnetic_offset then gives the reported, geographic one). The model's own convention comes from the registry, on top."
+accepted = "any number; the direction is wrapped to 0..360"
+values = []
+absent = "0"
+checks = []
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "wformat"
+type = "choice"
+unit = ""
+meaning = "What the three wind columns hold."
+accepted = "uvw (components as logged, the default) | polar_w (U the direction in degrees, V the horizontal speed, W vertical) | axis (Gill axis velocities; wref = axis implied)"
+values = ["uvw", "polar_w", "axis"]
+absent = "uvw"
+checks = ["instrument-wformat-invalid"]
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "wref"
+type = "choice"
+unit = ""
+meaning = "The reference of the u axis. Echoed as BADM_INST_SA_GILL_ALIGN as written."
+accepted = "spar (u along the spar, no rotation) | axis (the model's UV rotation from the registry: Gill +30 deg; the R2 is inverted in u and turned +30 deg whatever wref says) | na (EddyPro's token for a non-Gill sonic; read as spar)"
+values = ["spar", "axis", "na"]
+absent = "spar"
+checks = ["instrument-wref-invalid"]
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "electronic_delay"
+type = "number"
+unit = "ms"
+meaning = "The fixed instrument delay added to the nominal time lag of every variable of this instrument."
+accepted = "a number, zero or positive"
+values = []
+absent = "0"
+checks = []
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "physical_delay"
+type = "number"
+unit = "ms"
+meaning = "The physical part of a gas's nominal time lag (electronic_delay + physical_delay); the time-lag search window is placed round it, with its sign. Negative where the records lead w by a fixed offset: on a closed path that lifts the window's floor of 0."
+accepted = "a number; negative where the gas leads w in the records"
+values = []
+absent = "closed path: estimated from the tube geometry and the registry's cell volume; open path: the electronic delay alone"
+checks = []
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "physical_delay.<GAS>"
+type = "number"
+unit = "ms"
+meaning = "A species' own physical delay; wins over physical_delay for that gas."
+accepted = "a number, negative where the gas leads w in the records; <GAS> one of species.ini"
+values = []
+absent = "physical_delay"
+checks = []
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "tube_length"
+type = "number"
+unit = "cm"
+meaning = "Inlet tube length: the nominal-lag estimate and the closed-path tube attenuation of the spectral corrections. Echoed as BADM_INST_GA_CP_TUBE_*. Closed path only."
+accepted = "a positive number"
+values = []
+absent = ""
+checks = []
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "tube_inner_diam"
+type = "number"
+unit = "mm"
+meaning = "Inlet tube inner diameter (nominal lag, tube attenuation). Closed path only."
+accepted = "a positive number"
+values = []
+absent = ""
+checks = []
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "flow_rate"
+type = "number"
+unit = "L/min"
+meaning = "Flow through the inlet tube (nominal lag, tube attenuation). Closed path only."
+accepted = "a positive number"
+values = []
+absent = ""
+checks = []
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "path_length"
+type = "number"
+unit = "mm"
+meaning = "A sonic's slant transducer-to-transducer distance, or an analyser's cell (or open path) sensing length. A sonic's is echoed as VPATH_SA (cm)."
+accepted = "a positive number, from the vendor's document"
+values = []
+absent = "the registry's; an incomplete, generic or custom entry must declare it"
+checks = ["instrument-specs-missing"]
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "hpath_length"
+type = "number"
+unit = "mm"
+meaning = "A sonic's horizontal path projection (Massman 2000). Echoed as HPATH_SA (cm)."
+accepted = "a positive number"
+values = []
+absent = "the registry's; an incomplete, generic or custom entry must declare it"
+checks = ["instrument-specs-missing"]
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "path_width"
+type = "number"
+unit = "mm"
+meaning = "An analyser's cell bore (closed path) or the transverse dimension of its sensing volume (open path)."
+accepted = "a positive number"
+values = []
+absent = "the registry's; an incomplete, generic or custom entry must declare it"
+checks = ["instrument-specs-missing"]
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "response_time"
+type = "number"
+unit = "ms"
+meaning = "A sonic's 1000 / measurement rate, or an analyser's first-order time constant. A sonic's is echoed as RESPONSE_TIME_SA (s)."
+accepted = "a positive number"
+values = []
+absent = "the registry's; an incomplete, generic or custom entry must declare it"
+checks = ["instrument-specs-missing"]
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "bandwidth"
+type = "number"
+unit = "s"
+meaning = "The electronic bandwidth time constant of the LI-7500 series (transfer-function term 7)."
+accepted = "a positive number"
+values = []
+absent = "none"
+checks = []
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "cell_pressure"
+type = "number"
+unit = "kPa"
+meaning = "Absolute pressure in a closed cell held below ambient. A closed path that carries it is a cell the flow drives: its spectral averaging runs along the cell at the gas speed flow_rate x (ambient / cell pressure) over the bore's area. Closed path only."
+accepted = "a positive number"
+values = []
+absent = "the registry's (the TGAs: the TGA200A 3.1 kPa, the others 2 kPa, a placeholder); a closed path without it keeps the averaging of a sensor in the wind"
+checks = []
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "diag_rule"
+type = "text"
+unit = ""
+meaning = "The policy for this instrument's status word (its SA_DIAG / GA_DIAG): when a sample is bad. A NaN sample is always bad."
+accepted = "nonzero | zero | below X | above X | outside LO HI (LO <= HI) | bitmask MASK EXPECTED (decimal or 0x hex, EXPECTED within MASK)"
+values = []
+absent = "the registry entry's; a diagnostic column with no rule from the VID, the instrument or the registry is an error"
+checks = ["diag-rule-missing", "diag-rule-malformed"]
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "path_type"
+type = "choice"
+unit = ""
+meaning = "Where the gas is measured; wins over the registry."
+accepted = "open | closed"
+values = ["open", "closed"]
+absent = "the registry's; with the registry silent, processed as a closed path (mixing ratio preferred, no WPL) with a warning"
+checks = ["instrument-path-type-invalid", "gas-analyzer-path-type-unknown"]
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "allow_openpath_mr"
+type = "boolean"
+unit = ""
+meaning = "Whether a mixing ratio or mole fraction logged by an OPEN-path analyser may be used for its flux (then no WPL is applied)."
+accepted = "true | yes | on | 1 or false | no | off | 0, case-insensitive; any other text is read as false"
+values = []
+absent = "false: an open path is processed from its molar density with the WPL terms"
+checks = ["instrument-allow-openpath-mr-invalid", "open-path-no-molar-density"]
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "offset_u"
+type = "number"
+unit = "m/s"
+meaning = "A constant bias subtracted from u before any rotation (a documented sensor offset)."
+accepted = "a number"
+values = []
+absent = "0"
+checks = []
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "offset_v"
+type = "number"
+unit = "m/s"
+meaning = "A constant bias subtracted from v before any rotation."
+accepted = "a number"
+values = []
+absent = "0"
+checks = []
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "offset_w"
+type = "number"
+unit = "m/s"
+meaning = "A constant bias subtracted from w before any rotation."
+accepted = "a number"
+values = []
+absent = "0"
+checks = []
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "offset_east"
+type = "number"
+unit = "cm"
+meaning = "Position of the analyser's inlet (closed) or sensing volume (open) relative to the sonic, east positive: of magnetic north, or of true north under angle_frame = geographic. Echoed as BADM_INSTPAIR_*_SEP_GA_<gas>, always against true north."
+accepted = "a number; the sign matters"
+values = []
+absent = "0 (no separation)"
+checks = []
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "offset_north"
+type = "number"
+unit = "cm"
+meaning = "Position of the analyser relative to the sonic, north positive: magnetic north, or true north under angle_frame = geographic."
+accepted = "a number; the sign matters"
+values = []
+absent = "0 (no separation)"
+checks = []
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "angle_frame"
+type = "choice"
+unit = ""
+meaning = "The north this block's north_offset, offset_north and offset_east are measured from. magnetic, like every angle you enter; geographic for angles a file gives against true north (a Campbell station configuration's sonic_azimuth): each half-hour turns them to magnetic north by the Site.magnetic_offset in force."
+accepted = "magnetic | geographic"
+values = ["magnetic", "geographic"]
+absent = "magnetic"
+checks = ["instrument-angle-frame-invalid"]
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "offset_vertical"
+type = "number"
+unit = "cm"
+meaning = "Position of the analyser relative to the sonic, upward positive."
+accepted = "a number; the sign matters"
+values = []
+absent = "0 (no separation)"
+checks = []
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "sa_path_length"
+type = "number"
+unit = "mm"
+meaning = "An integrated instrument's sonic path length; overrides the registry's for the sonic role."
+accepted = "a positive number"
+values = []
+absent = "the registry's"
+checks = ["instrument-specs-missing"]
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "sa_hpath_length"
+type = "number"
+unit = "mm"
+meaning = "An integrated instrument's sonic horizontal path."
+accepted = "a positive number"
+values = []
+absent = "the registry's"
+checks = ["instrument-specs-missing"]
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "sa_response_time"
+type = "number"
+unit = "ms"
+meaning = "An integrated instrument's sonic response time."
+accepted = "a positive number"
+values = []
+absent = "the registry's"
+checks = ["instrument-specs-missing"]
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "sa_diag_rule"
+type = "text"
+unit = ""
+meaning = "An integrated instrument's policy for its sonic status word (SA_DIAG@<HANDLE>)."
+accepted = "the grammar of diag_rule"
+values = []
+absent = ""
+checks = ["diag-rule-missing", "diag-rule-malformed"]
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "ga_path_length"
+type = "number"
+unit = "mm"
+meaning = "An integrated instrument's gas path length; overrides the registry's for the gas role."
+accepted = "a positive number"
+values = []
+absent = "the registry's"
+checks = ["instrument-specs-missing"]
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "ga_path_width"
+type = "number"
+unit = "mm"
+meaning = "An integrated instrument's gas path width."
+accepted = "a positive number"
+values = []
+absent = "the registry's"
+checks = ["instrument-specs-missing"]
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "ga_response_time"
+type = "number"
+unit = "ms"
+meaning = "An integrated instrument's gas response time."
+accepted = "a positive number"
+values = []
+absent = "the registry's"
+checks = ["instrument-specs-missing"]
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "ga_bandwidth"
+type = "number"
+unit = "s"
+meaning = "An integrated instrument's gas electronic bandwidth time constant."
+accepted = "a positive number"
+values = []
+absent = "the registry's"
+checks = []
+
+[[key]]
+section = "instrument.<HANDLE>"
+kind = "instrument"
+name = "ga_diag_rule"
+type = "text"
+unit = ""
+meaning = "An integrated instrument's policy for its gas status word (GA_DIAG@<HANDLE>)."
+accepted = "the grammar of diag_rule"
+values = []
+absent = ""
+checks = ["diag-rule-missing", "diag-rule-malformed"]
+
+# ── [calibration.<HANDLE>] ─────────────────────────────────────────────────
+
+[[key]]
+section = "calibration.<HANDLE>"
+kind = "calibration"
+name = "<GAS>"
+type = "numbers"
+unit = ""
+meaning = "A species' absorptance-to-density polynomial, a property of the production unit; read by the concentration-drift correction only."
+accepted = "a comma-separated list of finite numbers, the LINEAR term first (LI-COR's A..E; the constant term is zero); the first must be positive. <GAS> one of species.ini"
+values = []
+absent = "no curve for that gas"
+checks = []
+
+[[key]]
+section = "calibration.<HANDLE>"
+kind = "calibration"
+name = "serial_number"
+type = "text"
+unit = ""
+meaning = "The analyser head's serial number; printed in the drift correction's log line."
+accepted = "any text"
+values = []
+absent = "nothing"
+checks = []
+
+[[key]]
+section = "calibration.<HANDLE>"
+kind = "calibration"
+name = "band_broadening"
+type = "number"
+unit = ""
+meaning = "The water foreign-gas broadening coefficient psi_w."
+accepted = "a positive number"
+values = []
+absent = "1.15 (LI-COR's)"
+checks = []
+
+[[key]]
+section = "calibration.<HANDLE>"
+kind = "calibration"
+name = "broadened"
+type = "boolean"
+unit = ""
+meaning = "Whether the curves are broadened by water."
+accepted = "false, no or 0 turns broadening off for every curve of the section; any other text leaves the default"
+values = []
+absent = "every curve except H2O's is broadened"
+checks = []
+
+[[key]]
+section = "calibration.<HANDLE>"
+kind = "calibration"
+name = "density_units"
+type = "choice"
+unit = ""
+meaning = "The unit the curves give density in."
+accepted = "mmol/m3 (LI-COR's) or mol/m3, any case, m3 also written m^3, and /m3 also m-3 or m^-3 (mol m-3); the metadata check refuses any other text"
+values = ["mmol/m3", "mol/m3", "mol m-3", "mol/m^3"]
+absent = "mmol/m3"
+checks = []
+
+[[key]]
+section = "calibration.<HANDLE>"
+kind = "calibration"
+name = "pressure_units"
+type = "choice"
+unit = ""
+meaning = "The unit the curves take pressure in."
+accepted = "kPa (LI-COR's), hPa (also mbar) or Pa, any case; the metadata check refuses any other text"
+values = ["kPa", "hPa", "Pa"]
+absent = "kPa"
+checks = []
+
+[[key]]
+section = "calibration.<HANDLE>"
+kind = "calibration"
+name = "source"
+type = "text"
+unit = ""
+meaning = "Where the curves come from; provenance, not read."
+accepted = "any text"
+values = []
+absent = "nothing"
+checks = []
+
+[[key]]
+section = "calibration.<HANDLE>"
+kind = "calibration"
+name = "calibrated_on"
+type = "text"
+unit = ""
+meaning = "When the curves were set; provenance, not read."
+accepted = "any text"
+values = []
+absent = "nothing"
+checks = []
+
+[[key]]
+section = "calibration.<HANDLE>"
+kind = "calibration"
+name = "drift_anchors"
+type = "text"
+unit = ""
+meaning = "The analyser's calibration-check CSV (timestamp, gas, measured, reference, units, cleaning; fluxit.drift): the moments its concentration bias was known. Read by the concentration-drift correction in reduce and process; the project chooses only the method (raw.correct_concentration_drift)."
+accepted = "a path to a CSV, absolute or relative to the directory the engine runs in"
+values = []
+absent = "no drift correction for this analyser; with the method on and no analyser declaring anchors, the correction fails"
+checks = []
+
+[[key]]
+section = "calibration.<HANDLE>"
+kind = "calibration"
+name = "drift_model"
+type = "choice"
+unit = ""
+meaning = "How the drift is assumed to move between two anchors."
+accepted = "linear (a constant rate), step (held from each check), nearest (the closer check), proxy (on drift_proxy instead of time), continuous (dense anchors, linearly)"
+values = ["linear", "step", "nearest", "proxy", "continuous"]
+absent = "linear"
+checks = []
+
+[[key]]
+section = "calibration.<HANDLE>"
+kind = "calibration"
+name = "drift_offset_form"
+type = "choice"
+unit = ""
+meaning = "How a check's concentration offset becomes an absorptance offset a0 (fratini14 only)."
+accepted = "exact (Eq. 9 inverted) or eddypro (the plain difference, for parity work)"
+values = ["exact", "eddypro"]
+absent = "exact"
+checks = []
+
+[[key]]
+section = "calibration.<HANDLE>"
+kind = "calibration"
+name = "drift_extrapolate"
+type = "choice"
+unit = ""
+meaning = "What a slot before the first check or after the last takes."
+accepted = "hold (the nearest check's bias, within drift_max_extrapolation_days) or none (no correction outside the checks)"
+values = ["hold", "none"]
+absent = "hold"
+checks = []
+
+[[key]]
+section = "calibration.<HANDLE>"
+kind = "calibration"
+name = "drift_max_extrapolation_days"
+type = "number"
+unit = "day"
+meaning = "How far before the first check or after the last the bias is held."
+accepted = "a non-negative number of days"
+values = []
+absent = "30"
+checks = []
+
+[[key]]
+section = "calibration.<HANDLE>"
+kind = "calibration"
+name = "drift_proxy"
+type = "text"
+unit = ""
+meaning = "The contamination proxy the proxy model interpolates on: a column of the raw data (signal strength, AGC, RSSI), bare or with this analyser's handle."
+accepted = "a variable name"
+values = []
+absent = "none; the proxy model then leaves every slot uncorrected"
+checks = []
+
+# ── [vid.<VID>] ────────────────────────────────────────────────────────────
+
+[[key]]
+section = "vid.<VID>"
+kind = "vid"
+name = "source_units"
+type = "text"
+unit = ""
+meaning = "The unit the file holds the channel in; values are converted to SI on ingest. A mass density declared for a <GAS>_MOLAR_DENSITY column is divided by the species' molar mass."
+accepted = "a unit string Pint parses, exponents with a caret (mmol/m^3, W/m^2, umol/m^2/s), parts per billion as nmol/mol; datetime for the TIMESTAMP pseudo-VID"
+values = []
+absent = "an error for a science or ambient variable"
+checks = ["vid-units-missing", "vid-units-invalid"]
+
+[[key]]
+section = "vid.<VID>"
+kind = "vid"
+name = "format"
+type = "text"
+unit = ""
+meaning = "The strptime format of a TIMESTAMP@<anything> column, the file's own time."
+accepted = "a strptime format (%Y %m %d %H %M %S %f ...); the engine never guesses it"
+values = []
+absent = "REQUIRED for a TIMESTAMP column"
+checks = []
+
+[[key]]
+section = "vid.<VID>"
+kind = "vid"
+name = "diag_rule"
+type = "text"
+unit = ""
+meaning = "The policy for this diagnostic column; wins over the instrument's diag_rule and the registry's."
+accepted = "the grammar of instrument diag_rule"
+values = []
+absent = "the instrument's, then the registry's"
+checks = ["diag-rule-missing", "diag-rule-malformed"]
+
+[[key]]
+section = "vid.<VID>"
+kind = "vid"
+name = "cal_raw_units"
+type = "text"
+unit = ""
+meaning = "Declared in metadata_types.ini; read by nothing in the engine today."
+accepted = "any text"
+values = []
+absent = "nothing"
+checks = []
+
+[[key]]
+section = "vid.<VID>"
+kind = "vid"
+name = "cal_gain"
+type = "number"
+unit = ""
+meaning = "Declared in metadata_types.ini; read by nothing in the engine today."
+accepted = "a number"
+values = []
+absent = "nothing"
+checks = []
+
+[[key]]
+section = "vid.<VID>"
+kind = "vid"
+name = "cal_offset"
+type = "number"
+unit = ""
+meaning = "Declared in metadata_types.ini; read by nothing in the engine today."
+accepted = "a number"
+values = []
+absent = "nothing"
+checks = []
+
+# ── [profile.<NAME>] ───────────────────────────────────────────────────────
+
+[[key]]
+section = "profile.<NAME>"
+kind = "profile"
+name = "separator"
+type = "choice"
+unit = ""
+meaning = "The raw file's field separator."
+accepted = "comma | tab | space, or the literal character(s) themselves (; cannot be written: it starts a comment)"
+values = ["comma", "tab", "space"]
+absent = "comma"
+checks = []
+
+[[key]]
+section = "profile.<NAME>"
+kind = "profile"
+name = "header_rows"
+type = "integer"
+unit = ""
+meaning = "Rows to skip before the data."
+accepted = "an integer, zero or more"
+values = []
+absent = "0"
+checks = []
+
+[[key]]
+section = "profile.<NAME>"
+kind = "profile"
+name = "decimal"
+type = "text"
+unit = ""
+meaning = "The decimal mark in the file."
+accepted = "one character"
+values = []
+absent = "."
+checks = []
+
+[[key]]
+section = "profile.<NAME>"
+kind = "profile"
+name = "encoding"
+type = "text"
+unit = ""
+meaning = "The file's text encoding."
+accepted = "any Python codec name (utf-8, latin-1, cp1252)"
+values = []
+absent = "utf-8"
+checks = []
+
+[[key]]
+section = "profile.<NAME>"
+kind = "profile"
+name = "columns"
+type = "list"
+unit = ""
+meaning = "One token per file column, in order: a declared VID, or IGNORE for a column not read (it still counts). For a LI-COR .ghg the first token is the DATA row label's IGNORE."
+accepted = "comma-separated VIDs and IGNORE (case-insensitive); every VID named needs its section"
+values = []
+absent = ""
+checks = ["vid-instrument-unknown", "vid-unreferenced", "wind-on-non-anemometer"]
+
+[[key]]
+section = "profile.<NAME>"
+kind = "profile"
+name = "expected_cols"
+type = "integer"
+unit = ""
+meaning = "The number of fields a data row must have. A file with more loses empty trailing columns only; any other mismatch is an error for that file."
+accepted = "an integer"
+values = []
+absent = "the count of columns' tokens"
+checks = []
+
+[[key]]
+section = "profile.<NAME>"
+kind = "profile"
+name = "names"
+type = "list"
+unit = ""
+meaning = "The file's own name for each columns token, in the same order, so a reader names a column as the operator sees it. For a LI-COR .ghg, the embedded .metadata's col_<N>_variable (the DATA token named by data_label), never the data file's header line; for other files, their own header. Read by nothing in the processing."
+accepted = "comma-separated names, one per columns token; an empty token where the source names none; no comma, ; or # inside a name"
+values = []
+absent = "the columns are known by position only"
+checks = []
+
+[[key]]
+section = "profile.<NAME>"
+kind = "profile"
+name = "name_instruments"
+type = "list"
+unit = ""
+meaning = "Beside names, for a LI-COR .ghg: the embedded .metadata's col_<N>_instrument of each column, the EddyPro instrument the operator assigned it to. Read by nothing in the processing."
+accepted = "comma-separated tokens, one per columns token; an empty token where there is none"
+values = []
+absent = "nothing"
+checks = []
+
+# ── [biomet.vid.<NAME>] ────────────────────────────────────────────────────
+
+[[key]]
+section = "biomet.vid.<NAME>"
+kind = "biomet.vid"
+name = "source_units"
+type = "text"
+unit = ""
+meaning = "The unit a biomet variable is held in, by its full name (TA_1_1_1) or its base name (every replicate); the full name wins over the base name, the ICOS L2 convention is the last resort."
+accepted = "a unit string Pint parses"
+values = []
+absent = "the ICOS L2 convention's unit for the base name (an ICOS L2 file needs no section)"
+checks = ["biomet-units-invalid"]
+
+# ── [metadata.defaults] ────────────────────────────────────────────────────
+
+[[key]]
+section = "metadata.defaults"
+kind = "metadata.defaults"
+name = "profile_id"
+type = "text"
+unit = ""
+meaning = "The raw-file layout in force: the name of one [profile.*] section. A dated change of it switches the layout from that instant."
+accepted = "the name of a declared profile"
+values = []
+absent = "the raw read fails with the real error"
+checks = []

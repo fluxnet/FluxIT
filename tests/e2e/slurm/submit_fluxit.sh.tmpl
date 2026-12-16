@@ -1,0 +1,34 @@
+#!/bin/bash
+#SBATCH --job-name={job_name}
+#SBATCH --partition=ONEFLUX
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task={cpus}
+#SBATCH --mem=16G
+#SBATCH --time=02:00:00
+#SBATCH --output={bundle_dir}/slurm_logs/fluxit-%j.log
+#SBATCH --chdir={bundle_dir}
+#SBATCH --mail-type=end,fail
+#SBATCH --mail-user={mail_user}
+
+set -euo pipefail
+
+echo "Host       : $(hostname -f)"
+echo "Job ID     : ${{SLURM_JOB_ID:-<unset>}}"
+echo "Partition  : ${{SLURM_JOB_PARTITION:-<unset>}}"
+echo "CPUs       : ${{SLURM_CPUS_PER_TASK:-<unset>}}"
+echo "Started    : $(date -Iseconds)"
+echo "FluxIT project : {fluxit_project}"
+echo
+
+# Cap BLAS thread pools to 1 per process: fluxit parallelizes slots via
+# ProcessPoolExecutor, and each worker's OpenBLAS/MKL/NumExpr would
+# otherwise spawn ~cpus_per_task threads, oversubscribing the cores by
+# cpus^2 (~576 threads on 24 cpus) and slowing the run by ~10x. Belt to
+# the suspenders in src/fluxit/run.py's worker initializer.
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
+
+cd {fluxit_root}
+{venv}/bin/python -m fluxit.run --log-level prod --project-settings {fluxit_project}
+
+echo
+echo "Finished   : $(date -Iseconds)"

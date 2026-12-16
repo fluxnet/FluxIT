@@ -1,0 +1,6 @@
+timestamp_utc,Site.canopy_height,Site.sampling_frequency,calibration.B.CO2,calibration.B.H2O,calibration.B.calibrated_on,calibration.B.serial_number,instrument.A.height,instrument.A.id,instrument.A.model,instrument.B.id,instrument.B.physical_delay.CO2,instrument.B.physical_delay.H2O,instrument.B.tube_length,metadata.defaults.profile_id
+2024-03-15T10:00:00Z,1.20,,,,,,3.60,,,,,,,
+2024-05-01T00:00:00Z,,,,,,,,,,,400,600,100.0,reference_v2
+2024-06-10T12:30:00Z,,,"1.00312e+02, 2.31002e+04, 4.09870e+06, 8.40115e+07, -1.81100e+10","5.70980e+03, 4.60011e+06, -1.08750e+08",2024-06-05,72H-1140,,,,LI7200_spare,,,,
+2024-10-27T09:00:00Z,,,,,,,,CSAT3B_main,csat3b,,,,,
+2025-01-01T00:00:00Z,,10,,,,,,,,,,,,

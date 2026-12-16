@@ -1,0 +1,96 @@
+name: CI
+
+# The tests on every change: Linux, macOS and Windows x CPython 3.11-3.13
+# (requires-python), plus one job that runs the Python versions of the
+# compiled kernels (FLUXIT_PURE_PYTHON), so the fallback a no-compiler install
+# runs is tested too. The wheels a release ships are built by wheels.yml.
+
+on:
+  push:
+    branches:
+      - main
+      - master
+      # Development lands on dev; without it CI never ran on the branch where
+      # work actually happens, only on the merge into main.
+      - dev
+  pull_request:
+
+jobs:
+  test:
+    name: test (${{ matrix.os }}, py${{ matrix.python-version }}${{ matrix.pure-python && ', pure Python' || '' }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python-version: ["3.11", "3.12", "3.13"]
+        pure-python: [false]
+        include:
+          - os: ubuntu-latest
+            python-version: "3.13"
+            pure-python: true
+    env:
+      # src/fluxit/kernels.py: "1" makes every kernel module take its Python
+      # version; empty is off.
+      FLUXIT_PURE_PYTHON: ${{ matrix.pure-python && '1' || '' }}
+      UV_PYTHON: ${{ matrix.python-version }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install ${{ matrix.python-version }}
+
+      - name: Install dependencies
+        run: uv sync --extra dev --frozen
+
+      - name: Lint (undefined names)
+        run: uv run ruff check --select F821 src/fluxit
+
+      # The tests that check a compiled kernel is in use skip on an install
+      # without the extensions (no C compiler), so a compiled job checks here
+      # that the build made all three; the pure-Python job does not need them.
+      - name: The compiled kernels are built
+        if: ${{ !matrix.pure-python }}
+        run: uv run python -c "import fluxit.steps.raw.qc_tests._qn, fluxit.steps.raw._despike_kernels, fluxit.steps.raw._timelag_kernels"
+
+      # The test data (tests/testdata.py) is two parts of one Zenodo record.
+      # CI fetches the core part only; the tests that read the ICOS part skip
+      # with a reason that names it. The part is unpacked into a per-user
+      # cache whose place depends on the OS (testdata.cache_dir()), and the
+      # cache is keyed on the core part's checksums (testdata.part_digest), so
+      # a new core is a new cache and an ICOS change is not. While
+      # testdata.ZENODO_RECORD is None nothing is downloaded, the tests that
+      # read data skip, and there is nothing to save.
+      - name: Locate the test-data cache
+        id: testdata
+        shell: bash
+        run: |
+          uv run python - >> "$GITHUB_OUTPUT" <<'EOF'
+          import sys
+          sys.path.insert(0, "tests")
+          import testdata
+          print(f"dir={testdata.cache_dir()}")
+          print(f"core={testdata.part_digest('core')}")
+          print(f"record={testdata.ZENODO_RECORD or ''}")
+          EOF
+
+      - name: Cache the test data (core part)
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.testdata.outputs.dir }}
+          key: testdata-core-${{ runner.os }}-${{ steps.testdata.outputs.core }}
+
+      - name: Fetch the test data (core part)
+        if: ${{ steps.testdata.outputs.record != '' && steps.cache.outputs.cache-hit != 'true' }}
+        run: uv run python tests/testdata.py core
+
+      - name: Run test suite
+        run: uv run pytest -q

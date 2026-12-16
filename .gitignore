@@ -1,0 +1,57 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.pytest_cache/
+.mypy_cache/
+.pytype/
+.coverage
+htmlcov/
+
+# Virtual env
+env/
+.venv/
+venv/
+
+# IDE/OS
+.vscode/
+.idea/
+.DS_Store
+
+# Builds/dist
+build/
+dist/
+*.egg-info/
+# Compiled extension products (the .pyx is the source; *.pyd is above).
+# FluxIT has no hand-written C: every .c under src/ is Cython output.
+*.so
+src/fluxit/**/*.c
+
+# Data/temp
+*.log
+.tmp/
+src/config/
+!src/config/
+src/config/*
+!src/config/project.ini
+.hypothesis/
+aux/
+.claude/settings.local.json
+.claude/scheduled_tasks.lock
+
+# A machine's local copy of the test data bundle (tests/README.md)
+tests/local_test_data.txt
+
+
+# Jupyter notebook checkpoints
+**/.ipynb_checkpoints/
+
+# Offline-wheels staging (regenerated per pyproject.toml change)
+wheels-linux/
+wheels-linux.tar.gz
+requirements-dev-linux.lock
+
+# Local working documents (kept on disk, not tracked)
+DATA_ANSWERS_desktop.md
+docs/design_handoff_fluxit_workflow/
