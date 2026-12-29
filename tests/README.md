@@ -43,6 +43,9 @@ Both parts unpack into the same folder, side by side.
 
 The ICOS part is never downloaded by itself, and CI (`.github/workflows/ci.yml`)
 fetches the core part only, so there the tests that read the ICOS sets skip.
+(CI fetches the core part once, in its first job, with `python tests/testdata.py core
+--into .test-data/v1`, caches that folder, and every test job restores it and
+sets `FLUXIT_TEST_DATA` to it; `--into <folder>` works for any part, anywhere.)
 To get it into the cache:
 
 ```bash

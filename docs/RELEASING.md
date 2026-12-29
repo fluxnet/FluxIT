@@ -11,9 +11,11 @@ wheels for Windows, macOS and Linux and Python 3.11 to 3.13, and the source
   every pull request: the test suite on Linux, macOS and Windows with Python
   3.11, 3.12 and 3.13, plus one Linux job with `FLUXIT_PURE_PYTHON=1`, which
   tests the Python versions of the compiled kernels. The core part of the test
-  data is downloaded through `tests/testdata.py` from Zenodo record 25321252
+  data comes from Zenodo record 25321252
   ([10.5281/zenodo.25321252](https://doi.org/10.5281/zenodo.25321252), CC BY
-  4.0) and cached between runs; the tests that read the ICOS part skip.
+  4.0): a first job downloads it through `tests/testdata.py` once and caches
+  it under a key made of its checksums, for every OS, and each test job
+  restores that one entry; the tests that read the ICOS part skip.
 - **`.github/workflows/wheels.yml`** runs when a release is published (or by
   hand, from the Actions tab). cibuildwheel builds 12 wheels: CPython 3.11-3.13
   for Windows x86-64, macOS x86-64, macOS arm64 and Linux x86-64 (manylinux).
