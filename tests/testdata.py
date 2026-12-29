@@ -42,7 +42,7 @@ from pathlib import Path
 
 #: The Zenodo record that holds the two parts; ``None`` until it is
 #: published, and then the record's number as a string.
-ZENODO_RECORD: str | None = None
+ZENODO_RECORD: str | None = "25321252"
 
 VERSION = "v1"
 BUNDLE = f"fluxit-test-data-{VERSION}"
