@@ -16,8 +16,57 @@ on:
   pull_request:
 
 jobs:
+  # The test data (tests/testdata.py) is two parts of Zenodo record
+  # 25321252 (https://doi.org/10.5281/zenodo.25321252, CC BY 4.0). CI uses
+  # the core part only; the tests that read the ICOS part skip with a reason
+  # that names it. This job fetches the core part once for every test job:
+  # its cache key is the core part's checksums (testdata.part_digest), so a
+  # new core is a new entry and an ICOS change is not, and the key holds no
+  # OS, so the one entry serves Linux, macOS and Windows. When the entry
+  # exists the job only looks it up; when it does not, the job downloads the
+  # core part from the record into .test-data/v1 and saves it there and then,
+  # whatever the tests later do. The path is the same relative path on every
+  # system because a cross-OS entry is restored to the path it was saved
+  # from; enableCrossOsArchive is set on every step that touches the entry,
+  # or Windows cannot use one saved on Linux.
+  test-data:
+    name: test data (core part)
+    runs-on: ubuntu-latest
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # testdata.py is standard library only: the runner's own Python reads it.
+      - name: Work out the cache key
+        id: key
+        run: python3 -c "import sys; sys.path.insert(0, 'tests'); import testdata; print('key=testdata-core-' + testdata.part_digest('core'))" >> "$GITHUB_OUTPUT"
+
+      - name: Look up the cached test data
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .test-data/v1
+          key: ${{ steps.key.outputs.key }}
+          enableCrossOsArchive: true
+          lookup-only: true
+
+      - name: Fetch the test data (core part)
+        if: ${{ steps.cache.outputs.cache-hit != 'true' }}
+        run: python3 tests/testdata.py core --into .test-data/v1
+
+      - name: Save the test data
+        if: ${{ steps.cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: .test-data/v1
+          key: ${{ steps.key.outputs.key }}
+          enableCrossOsArchive: true
+
   test:
     name: test (${{ matrix.os }}, py${{ matrix.python-version }}${{ matrix.pure-python && ', pure Python' || '' }})
+    needs: test-data
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -60,39 +109,18 @@ jobs:
         if: ${{ !matrix.pure-python }}
         run: uv run python -c "import fluxit.steps.raw.qc_tests._qn, fluxit.steps.raw._despike_kernels, fluxit.steps.raw._timelag_kernels"
 
-      # The test data (tests/testdata.py) is two parts of Zenodo record
-      # 25321252 (https://doi.org/10.5281/zenodo.25321252, CC BY 4.0).
-      # CI fetches the core part only; the tests that read the ICOS part skip
-      # with a reason that names it. The part is unpacked into a per-user
-      # cache whose place depends on the OS (testdata.cache_dir()), and the
-      # cache is keyed on the core part's checksums (testdata.part_digest), so
-      # a new core is a new cache and an ICOS change is not. On a cache miss
-      # the fetch step downloads the core part from the record
-      # (testdata.ZENODO_RECORD), and a job that succeeds saves the unpacked
-      # part.
-      - name: Locate the test-data cache
-        id: testdata
-        shell: bash
-        run: |
-          uv run python - >> "$GITHUB_OUTPUT" <<'EOF'
-          import sys
-          sys.path.insert(0, "tests")
-          import testdata
-          print(f"dir={testdata.cache_dir()}")
-          print(f"core={testdata.part_digest('core')}")
-          print(f"record={testdata.ZENODO_RECORD or ''}")
-          EOF
-
-      - name: Cache the test data (core part)
-        id: cache
-        uses: actions/cache@v4
+      # The core part the test-data job cached, restored to the path it was
+      # saved from; a missing entry fails the job rather than letting every
+      # data test skip. FLUXIT_TEST_DATA points the tests at it.
+      - name: Restore the test data (core part)
+        uses: actions/cache/restore@v4
         with:
-          path: ${{ steps.testdata.outputs.dir }}
-          key: testdata-core-${{ runner.os }}-${{ steps.testdata.outputs.core }}
-
-      - name: Fetch the test data (core part)
-        if: ${{ steps.testdata.outputs.record != '' && steps.cache.outputs.cache-hit != 'true' }}
-        run: uv run python tests/testdata.py core
+          path: .test-data/v1
+          key: ${{ needs.test-data.outputs.key }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
 
       - name: Run test suite
+        env:
+          FLUXIT_TEST_DATA: ${{ github.workspace }}/.test-data/v1
         run: uv run pytest -q

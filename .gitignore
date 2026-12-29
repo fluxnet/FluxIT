@@ -42,6 +42,8 @@ aux/
 
 # A machine's local copy of the test data bundle (tests/README.md)
 tests/local_test_data.txt
+# The test data CI fetches into the checkout (.github/workflows/ci.yml)
+.test-data/
 
 
 # Jupyter notebook checkpoints
