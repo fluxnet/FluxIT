@@ -60,14 +60,16 @@ jobs:
         if: ${{ !matrix.pure-python }}
         run: uv run python -c "import fluxit.steps.raw.qc_tests._qn, fluxit.steps.raw._despike_kernels, fluxit.steps.raw._timelag_kernels"
 
-      # The test data (tests/testdata.py) is two parts of one Zenodo record.
+      # The test data (tests/testdata.py) is two parts of Zenodo record
+      # 25321252 (https://doi.org/10.5281/zenodo.25321252, CC BY 4.0).
       # CI fetches the core part only; the tests that read the ICOS part skip
       # with a reason that names it. The part is unpacked into a per-user
       # cache whose place depends on the OS (testdata.cache_dir()), and the
       # cache is keyed on the core part's checksums (testdata.part_digest), so
-      # a new core is a new cache and an ICOS change is not. While
-      # testdata.ZENODO_RECORD is None nothing is downloaded, the tests that
-      # read data skip, and there is nothing to save.
+      # a new core is a new cache and an ICOS change is not. On a cache miss
+      # the fetch step downloads the core part from the record
+      # (testdata.ZENODO_RECORD), and a job that succeeds saves the unpacked
+      # part.
       - name: Locate the test-data cache
         id: testdata
         shell: bash
