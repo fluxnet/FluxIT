@@ -97,6 +97,35 @@ def test_fetch_through_a_monkeypatched_opener(tmp_path):
     assert seen == ["https://zenodo.org/records/123/files/fluxit-test-data-v1-icos.zip?download=1"]
 
 
+def test_the_command_fetches_into_a_named_folder(fresh, monkeypatch, capsys):
+    archive, sums = _bundle(fresh, _FILES)
+    seen = []
+
+    def opener(url):
+        seen.append(url)
+        return archive.open("rb")
+
+    real_fetch = testdata.fetch
+    monkeypatch.setattr(testdata, "fetch",
+                        lambda url, dest, part_sums: real_fetch(url, dest, part_sums, opener=opener))
+    monkeypatch.setattr(testdata, "ZENODO_RECORD", "123")
+    monkeypatch.setattr(testdata, "read_parts", lambda: {"core": sums, "icos": {}})
+    into = fresh / "ci" / ".test-data" / "v1"
+    assert testdata.main(["core", "--into", str(into)]) == 0
+    assert seen == [testdata.zenodo_url("123", "core")]
+    assert f"into {into}" in capsys.readouterr().out
+    assert (into / "bench/set-a/data/one.csv").read_bytes() == _FILES["bench/set-a/data/one.csv"]
+    assert not (fresh / "cache").exists()  # the per-user cache is left alone
+    monkeypatch.setenv(testdata.ENV_VAR, str(into))  # and the environment variable finds it
+    assert testdata.root() == into
+    assert testdata.path("fixtures", "two.dat").read_bytes() == _FILES["fixtures/two.dat"]
+
+
+def test_into_without_a_folder_is_refused(capsys):
+    assert testdata.main(["core", "--into"]) == 2
+    assert "--into needs a folder" in capsys.readouterr().err
+
+
 def test_read_parts_reads_sha256sum_format_under_part_lines(tmp_path):
     f = tmp_path / "SHA256SUMS"
     f.write_text(f"# part core: c.zip\n{'a' * 64}  bench/x.csv\n{'B' * 64} *fixtures/y.dat\n\n"

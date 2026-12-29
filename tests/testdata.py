@@ -23,9 +23,11 @@ part a test needs is the part of the path it reads (``part_of``).
    against its part of ``tests/SHA256SUMS`` and unpacked.
 
 The icos part is never downloaded on its own: ``python tests/testdata.py
-icos`` fetches it into the cache. A test whose file is absent skips; when its
-whole part is absent the reason is ``missing(part)``, which names the part and
-its size -- missing data never fails a test. Standard library only.
+icos`` fetches it into the cache. ``--into <folder>`` unpacks a part into
+``<folder>`` instead, for ``FLUXIT_TEST_DATA`` to name (what CI does). A test
+whose file is absent skips; when its whole part is absent the reason is
+``missing(part)``, which names the part and its size -- missing data never
+fails a test. Standard library only.
 """
 from __future__ import annotations
 
@@ -227,12 +229,14 @@ def fetch(url: str, dest: Path, sums: dict[str, str], opener=urllib.request.urlo
         shutil.rmtree(work, ignore_errors=True)
 
 
-def fetch_part(part: str, record: str | None = None) -> Path:
-    """Download ``part`` from the Zenodo record into the cache; the cache folder."""
+def fetch_part(part: str, dest: Path | None = None, record: str | None = None) -> Path:
+    """Download ``part`` from the Zenodo record into ``dest`` (by default the
+    cache, ``cache_dir()``); the folder it is unpacked into."""
     record = record or ZENODO_RECORD
     if not record:
         raise ValueError("no Zenodo record: ZENODO_RECORD in tests/testdata.py is not set yet")
-    return fetch(zenodo_url(record, part), cache_dir(), read_parts()[part])
+    dest = cache_dir() if dest is None else dest
+    return fetch(zenodo_url(record, part), dest, read_parts()[part])
 
 
 def _local_copy() -> Path | None:
@@ -298,16 +302,26 @@ def needs(target: Path):
 
 
 def main(argv: list[str]) -> int:
-    """``python tests/testdata.py <part>...``: download parts into the cache."""
-    wanted = argv or ["core"]
+    """``python tests/testdata.py <part>... [--into <folder>]``: download parts
+    into the cache, or into ``<folder>`` (which ``FLUXIT_TEST_DATA`` then names)."""
+    args = list(argv)
+    dest: Path | None = None
+    if "--into" in args:
+        at = args.index("--into")
+        if at + 1 >= len(args):
+            print("--into needs a folder", file=sys.stderr)
+            return 2
+        dest = Path(args[at + 1]).expanduser()
+        del args[at:at + 2]
+    wanted = args or ["core"]
     unknown = [p for p in wanted if p not in PARTS]
     if unknown:
         print(f"unknown part(s) {unknown}; the parts are {', '.join(PARTS)}", file=sys.stderr)
         return 2
     for part in wanted:
-        print(f"fetching {zip_name(part)} ({PART_SIZE[part]}) into {cache_dir()}")
+        print(f"fetching {zip_name(part)} ({PART_SIZE[part]}) into {dest or cache_dir()}")
         try:
-            fetch_part(part)
+            fetch_part(part, dest)
         except (OSError, ValueError) as exc:
             print(f"failed: {exc}", file=sys.stderr)
             return 1
