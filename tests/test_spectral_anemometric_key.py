@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import math
 
+import pinned
 import pytest
 from test_spectral_golden import (
     CO2,
@@ -101,9 +102,9 @@ def test_massman00_gives_h_and_tau_eddypros_momentum_time_constants():
     assert res.scf[W][T] == pytest.approx(want, rel=1e-12)
     assert res.scf[W][U] == res.scf[W][T]
     assert res.scf[W][T] != pytest.approx(_massman00_by_hand(0.100 / (8.4 * 2.5)), rel=1e-6)
-    # The gases keep the run-wide moncrieff97, bit for bit.
+    # The gases keep the run-wide moncrieff97 factors, as pinned.
     for var in (CO2, H2O, CO2_OP):
-        assert res.scf[W][var] == GOLDEN["moncrieff97"][f"scf {var}"]
+        assert res.scf[W][var] == pinned.approx(GOLDEN["moncrieff97"][f"scf {var}"])
     assert res.fx["energy"]["H"]["raw"]["scf"] == res.scf[W][T]
     # Each factor says the method that computed it (fluxit-241).
     assert res.scf_path[W][T] == res.scf_path[W][U] == "massman00"
@@ -121,14 +122,14 @@ def test_massman00_for_h_and_tau_counts_the_high_pass_once_in_its_own_terms():
     assert hp.scf[W][T] == plain.scf[W][T]
     assert hp.scf[W][U] == plain.scf[W][U]
     for var in (CO2, H2O, CO2_OP):
-        assert hp.scf[W][var] == GOLDEN["moncrieff97 high-pass"][f"scf {var}"]
+        assert hp.scf[W][var] == pinned.approx(GOLDEN["moncrieff97 high-pass"][f"scf {var}"])
 
 
 def test_h_and_tau_need_no_air_temperature():
     res = _run("none", no_ta=True, **{ANEM: "moncrieff97"})
     assert set(res.scf[W]) == {T, U}
-    assert res.scf[W][T] == GOLDEN["moncrieff97"][f"scf {T}"]
-    assert res.scf[W][U] == GOLDEN["moncrieff97"][f"scf {U}"]
+    assert res.scf[W][T] == pinned.approx(GOLDEN["moncrieff97"][f"scf {T}"])
+    assert res.scf[W][U] == pinned.approx(GOLDEN["moncrieff97"][f"scf {U}"])
     # The gases are off, so not marked; H and TAU say their method.
     assert res.scf_path[W] == {T: "moncrieff97", U: "moncrieff97"}
     assert res.scf_reason[W] == {T: "analytic", U: "analytic"}
@@ -140,7 +141,7 @@ def test_h_and_tau_switched_off_have_no_factor_and_are_not_marked():
     assert T not in res.scf_path[W] and U not in res.scf_path[W]
     h_raw = res.fx["energy"]["H"]["raw"]
     assert h_raw["scf"] == 1.0 and h_raw["cov_scf"] == h_raw["cov"]
-    assert res.scf[W][CO2] == GOLDEN["moncrieff97"][f"scf {CO2}"]
+    assert res.scf[W][CO2] == pinned.approx(GOLDEN["moncrieff97"][f"scf {CO2}"])
     for var in (T, U, V):
         assert not spectral_correction_on({METHOD: "moncrieff97", ANEM: "none"}, var)
 

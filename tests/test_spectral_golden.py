@@ -19,15 +19,16 @@ on a slot cospectrum handed in as the orchestrator hands it in.
 
 Each case pins every factor in ``res.scf``, every path and reason the
 correction and the flux step write, and the final gas fluxes, H, LE and TAU.
-Floats are compared at a relative 1e-12: CI runs three operating systems,
-whose numpy may sum in another order; the bit-for-bit proof of a refactor is
-its old-vs-new run comparison, not this file.
+Floats are compared at the relative tolerance of ``pinned``: CI runs three
+operating systems, whose numpy may sum in another order; the bit-for-bit proof
+of a refactor is its old-vs-new run comparison, not this file.
 """
 from __future__ import annotations
 
 import math
 
 import numpy as np
+import pinned
 import pytest
 
 from fluxit.aggregates import SonicResults
@@ -135,7 +136,7 @@ def _same(got: dict, want: dict) -> None:
     assert list(got) == list(want)
     for key, value in want.items():
         if isinstance(value, float):
-            assert got[key] == pytest.approx(value, rel=1e-12, nan_ok=True), key
+            assert got[key] == pinned.approx(value), key
         else:
             assert got[key] == value, key
 

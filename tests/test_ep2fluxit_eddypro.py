@@ -432,6 +432,56 @@ def test_store_dir_pinned_beside_output_not_raw(tmp_path):
     assert store.lower() != (raw + ".fluxit").lower()
 
 
+_STORE_BESIDE_OUTPUT = pytest.mark.parametrize(("out_path", "expected"), [
+    (r"${E2E_ROOT}\fr-fon\out_eddypro", r"${E2E_ROOT}\fr-fon\store"),
+    (r"C:\sites\fr-fon\out_eddypro", r"C:\sites\fr-fon\store"),
+    ("C:/sites/fr-fon/out_eddypro", r"C:\sites\fr-fon\store"),
+    ("/data/fr-fon/out_eddypro", "/data/fr-fon/store"),
+    ("${E2E_ROOT}/fr-fon/out_eddypro", "${E2E_ROOT}/fr-fon/store"),
+], ids=["windows-placeholder", "windows-drive", "windows-drive-slashes",
+        "posix-absolute", "posix-placeholder"])
+
+
+@pytest.mark.parametrize("host", [pathlib.PureWindowsPath, pathlib.PurePosixPath],
+                         ids=["windows-host", "posix-host"])
+@_STORE_BESIDE_OUTPUT
+def test_store_dir_beside_output_whatever_system_takes_it_apart(monkeypatch, host,
+                                                                out_path, expected):
+    """The store path is built beside the project's out_path whichever
+    separators the project used and whichever system runs the conversion.
+    The running system's path class is forced on the module only around the
+    taking-apart of out_path, so either host's case is checked on any machine
+    (taken apart as a POSIX path, a Windows out_path is one name whose parent
+    is '.', and the store landed in the working folder). Nothing is read or
+    written here: forcing the path class on the converter's own file reading
+    would corrupt the real paths it reads (on Python 3.11 a POSIX path built
+    as a Windows one turns its slashes into backslashes)."""
+    import types
+
+    from fluxit.ep2fluxit import _eddypro
+
+    forced = types.SimpleNamespace(**{n: getattr(pathlib, n) for n in pathlib.__all__})
+    forced.Path = host
+    monkeypatch.setattr(_eddypro, "pathlib", forced)
+    assert _eddypro._beside(out_path, "store") == expected
+
+
+@_STORE_BESIDE_OUTPUT
+def test_store_dir_beside_output_whatever_system_converts(tmp_path, out_path, expected):
+    """End to end on the real system: the converter reads the project with
+    the system's own paths and writes store_dir beside its out_path."""
+    text = _EDDYPRO_FIXTURE.read_text(encoding="utf-8", errors="replace")
+    # A function replacement: the backslashes of a Windows path are not escapes.
+    text = re.sub(r"(?m)^out_path=.*$", lambda _m: f"out_path={out_path}", text)
+    p = tmp_path / "out_path.eddypro"
+    p.write_text(text, encoding="utf-8")
+    r = convert_eddypro(p)
+    io = dict(s.split("=", 1) for s in _section(r.text, "io"))
+    io = {k.strip(): v.strip() for k, v in io.items()}
+    assert io["output_dir"] == out_path
+    assert io["store_dir"] == expected
+
+
 def test_fc_rh_caveat_has_no_site_specific_numbers(tmp_path):
     """Fix 4 — the fc(RH) warning must not quote FR-Fon's figures at every site
     (ep2fluxit has no assessment, so it can't compute this site's own decay)."""

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import dataclasses
 import pathlib
+import re
 from typing import Optional
 
 from fluxit import name_template
@@ -71,6 +72,24 @@ _HF_METH_MAP = {
 class ProjectConvertResult:
     text: str
     log: cav.CaveatLog
+
+
+_WINDOWS_DRIVE = re.compile(r"^[A-Za-z]:")
+
+
+def _beside(path_text: str, name: str) -> str:
+    """``name`` as a sibling of the last part of ``path_text``.
+
+    A path read from an EddyPro project was written on the machine that made
+    the project, usually with Windows separators, while the conversion may
+    run on any system. Taken apart with the running system's rules, a
+    Windows path on Linux or macOS is one single name whose parent is ``.``.
+    The path's own form decides instead: a backslash or a drive letter makes
+    it a Windows path, anything else a POSIX one, on every system.
+    """
+    is_windows = "\\" in path_text or _WINDOWS_DRIVE.match(path_text)
+    flavour = pathlib.PureWindowsPath if is_windows else pathlib.PurePosixPath
+    return str(flavour(path_text).parent / name)
 
 
 def _check_ep_output_biomet(biom_file: str, log: cav.CaveatLog) -> None:
@@ -1031,7 +1050,7 @@ def convert_eddypro(ep_eddypro_path: str | pathlib.Path,
     store_dir_val = None
     if out_dir_val:
         io_lines.append(f"output_dir = {out_dir_val}")
-        store_dir_val = str(pathlib.Path(out_dir_val).parent / "store")
+        store_dir_val = _beside(out_dir_val, "store")
     elif out_dir is not None:
         store_dir_val = str(pathlib.Path(out_dir) / "store")
     if store_dir_val:

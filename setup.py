@@ -20,9 +20,15 @@ and reports.
 Rebuild after editing a .pyx:  uv sync --extra dev --reinstall-package fluxit
 """
 
+import sys
+
 from Cython.Build import cythonize
 from setuptools import Extension, setup
 from setuptools.command.build_ext import build_ext
+
+# gcc and clang may fuse a*b + c into one rounding where MSVC and Python round
+# twice; without fusing, the despike kernel decides spikes alike on every system.
+NO_FUSED_MULTIPLY_ADD = [] if sys.platform == "win32" else ["-ffp-contract=off"]
 
 
 class OptionalBuildExt(build_ext):
@@ -77,6 +83,7 @@ EXTENSIONS = cythonize(
         Extension(
             "fluxit.steps.raw._despike_kernels",
             ["src/fluxit/steps/raw/_despike_kernels.pyx"],
+            extra_compile_args=NO_FUSED_MULTIPLY_ADD,
             optional=True,
         ),
         Extension(

@@ -9,7 +9,9 @@ uv run --frozen --extra dev pytest
 The repository carries no data. The files the tests read — raw high-frequency
 files from ICOS, Campbell Scientific and LI-COR stations, biomet files, EddyPro
 projects and reference outputs — are one bundle, **FluxIT test data, v1**,
-published on Zenodo in two parts, two zips of the same `data` folder:
+published as Zenodo record 25321252
+([10.5281/zenodo.25321252](https://doi.org/10.5281/zenodo.25321252), CC BY
+4.0) in two parts, two zips of the same `data` folder:
 
 - `fluxit-test-data-v1-core.zip` — every dataset except the two ICOS
   two-month sets: 2,408 files, 3.68 GB to download, 5.10 GB unpacked. Most
@@ -29,9 +31,11 @@ published on Zenodo in two parts, two zips of the same `data` folder:
 3. the per-user cache: `%LOCALAPPDATA%\fluxit\test-data\v1` on Windows,
    `~/Library/Caches/fluxit/test-data/v1` on macOS,
    `${XDG_CACHE_HOME:-~/.cache}/fluxit/test-data/v1` on Linux;
-4. otherwise, once the Zenodo record is set (`ZENODO_RECORD` in
-   `tests/testdata.py`), the **core** part is downloaded into the cache, every
-   file is checked against its part of `tests/SHA256SUMS`, and it is unpacked.
+4. otherwise the **core** part is downloaded from Zenodo record 25321252
+   (`ZENODO_RECORD` in `tests/testdata.py`) into the cache, every file is
+   checked against its part of `tests/SHA256SUMS`, and it is unpacked. If the
+   download fails, one line on stderr says why and the tests that read data
+   skip.
 
 Both parts unpack into the same folder, side by side.
 
@@ -39,14 +43,18 @@ Both parts unpack into the same folder, side by side.
 
 The ICOS part is never downloaded by itself, and CI (`.github/workflows/ci.yml`)
 fetches the core part only, so there the tests that read the ICOS sets skip.
+(CI fetches the core part once, in its first job, with `python tests/testdata.py core
+--into .test-data/v1`, caches that folder, and every test job restores it and
+sets `FLUXIT_TEST_DATA` to it; `--into <folder>` works for any part, anywhere.)
 To get it into the cache:
 
 ```bash
 uv run --frozen python tests/testdata.py icos
 ```
 
-(`python tests/testdata.py core icos` fetches both.) Or unpack
-`fluxit-test-data-v1-icos.zip` from the Zenodo record into the folder that
+(`python tests/testdata.py core icos` fetches both.) Or download
+`fluxit-test-data-v1-icos.zip` from the record,
+<https://doi.org/10.5281/zenodo.25321252>, and unpack it into the folder that
 holds the core part (`FLUXIT_TEST_DATA`, the folder in
 `tests/local_test_data.txt`, or the cache).
 
