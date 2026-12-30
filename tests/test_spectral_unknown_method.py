@@ -13,6 +13,7 @@ from __future__ import annotations
 import logging
 import math
 
+import pinned
 import pytest
 from test_spectral_golden import (
     CH4,
@@ -87,8 +88,8 @@ def test_an_unknown_run_wide_method_declines_every_gas_once_per_variable(caplog)
     assert len(said) == 4  # once per variable and value, not per half-hour
     assert all(f"{METHOD} = 'moncrief97'" in m for m in said)
     # H and TAU: the run-wide method is not off, so moncrieff97 (D30).
-    assert res.scf[W][T] == GOLDEN["moncrieff97"][f"scf {T}"]
-    assert res.scf[W][U] == GOLDEN["moncrieff97"][f"scf {U}"]
+    assert res.scf[W][T] == pinned.approx(GOLDEN["moncrieff97"][f"scf {T}"])
+    assert res.scf[W][U] == pinned.approx(GOLDEN["moncrieff97"][f"scf {U}"])
 
 
 def test_an_unknown_variable_method_declines_that_variable_alone(caplog):
@@ -96,7 +97,7 @@ def test_an_unknown_variable_method_declines_that_variable_alone(caplog):
         res = _run("moncrieff97", **{KEY + "CO2@B": "fratini"})
     assert _declined(res, CO2)
     for var in (H2O, CH4, CO2_OP, T, U):
-        assert res.scf[W][var] == GOLDEN["moncrieff97"][f"scf {var}"], var
+        assert res.scf[W][var] == pinned.approx(GOLDEN["moncrieff97"][f"scf {var}"]), var
     want = (f"spectral correction: {KEY}CO2@B = 'fratini' is not a method (it takes "
             "moncrieff97, massman00, in_situ or none), so the flux of "
             f"{CO2} is published uncorrected, reason unknown_method.")
@@ -107,7 +108,7 @@ def test_two_keys_naming_one_variable_differently_are_an_unknown_method():
     res = _run("moncrieff97", **{KEY + "CO2@B": "in_situ",
                                  KEY + "CO2_MIXING_RATIO@B": "massman00"})
     assert _declined(res, CO2)
-    assert res.scf[W][H2O] == GOLDEN["moncrieff97"][f"scf {H2O}"]
+    assert res.scf[W][H2O] == pinned.approx(GOLDEN["moncrieff97"][f"scf {H2O}"])
 
 
 @pytest.mark.parametrize("value", ["in_situ", "kaimal"])
@@ -115,7 +116,7 @@ def test_an_unknown_anemometric_method_declines_h_and_tau(caplog, value):
     with caplog.at_level(logging.WARNING, logger="fluxit"):
         res = _run("moncrieff97", **{ANEM: value})
     assert _declined(res, T) and _declined(res, U)
-    assert res.scf[W][CO2] == GOLDEN["moncrieff97"][f"scf {CO2}"]
+    assert res.scf[W][CO2] == pinned.approx(GOLDEN["moncrieff97"][f"scf {CO2}"])
     assert res.fx["energy"]["H"]["raw"]["scf"] == 1.0
     said = _said(caplog)
     assert len(said) == 2

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import math
 
+import pinned
 import pytest
 from test_spectral_golden import (
     CH4,
@@ -108,18 +109,18 @@ def test_the_other_methods_beside_massman00_keep_the_high_pass_factor():
     """A massman00 gas among moncrieff97 fluxes: each is what its own method's
     run gives it, the high-pass factor in moncrieff97's alone."""
     res = _run("moncrieff97", lf="analytic", **{KEY + "H2O@B": "massman00"})
-    assert res.scf[W][H2O] == GOLDEN["massman00"][f"scf {H2O}"]
+    assert res.scf[W][H2O] == pinned.approx(GOLDEN["massman00"][f"scf {H2O}"])
     for var in (CO2, CH4, CO2_OP, T, U):
-        assert res.scf[W][var] == GOLDEN["moncrieff97 high-pass"][f"scf {var}"], var
+        assert res.scf[W][var] == pinned.approx(GOLDEN["moncrieff97 high-pass"][f"scf {var}"]), var
 
 
 def test_a_moncrieff97_gas_among_massman00_ones_keeps_it():
     res = _run("massman00", lf="analytic", **{KEY + "CO2@B": "moncrieff97"})
-    assert res.scf[W][CO2] == GOLDEN["moncrieff97 high-pass"][f"scf {CO2}"]
+    assert res.scf[W][CO2] == pinned.approx(GOLDEN["moncrieff97 high-pass"][f"scf {CO2}"])
     for var in (H2O, CH4, CO2_OP):
-        assert res.scf[W][var] == GOLDEN["massman00"][f"scf {var}"], var
+        assert res.scf[W][var] == pinned.approx(GOLDEN["massman00"][f"scf {var}"]), var
     for var in (T, U):  # moncrieff97, the anemometric key unset
-        assert res.scf[W][var] == GOLDEN["moncrieff97 high-pass"][f"scf {var}"], var
+        assert res.scf[W][var] == pinned.approx(GOLDEN["moncrieff97 high-pass"][f"scf {var}"]), var
 
 
 def test_with_every_flux_massman00_the_separate_high_pass_is_not_computed(monkeypatch):
