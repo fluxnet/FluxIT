@@ -11,6 +11,10 @@ comparison, not a pinned number.
 The tolerance is relative only: a small pinned number (a methane flux of
 1e-6) is held to the same share of itself as a factor of order one. Only
 floats get it; names, paths, flags, counts and keys stay exact.
+
+``test_kernels_parity`` holds a compiled kernel's float outputs to the same
+tolerance against its Python version, where a C compiler may fuse a
+multiply and an add into one rounding; its decisions stay exact.
 """
 from __future__ import annotations
 

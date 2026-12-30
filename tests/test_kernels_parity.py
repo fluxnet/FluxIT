@@ -3,13 +3,19 @@
 Bit-identical where the arithmetic is the same (the compiled despiker
 loops, the NA-run length); to floating-point rounding where sums are
 re-associated by an FFT (the lagged covariance and correlation functions
-in ``fluxit.lagsums``). Every reference is the original Python code, kept
-in the module next to its replacement.
+in ``fluxit.lagsums``), and where a C compiler may fuse a multiply and an
+add into one rounding that Python does in two (the repeated-median
+filter's level, ``y - beta*(a - k)`` and its edge extrapolation in
+``rm_filter``): there the values agree to ``pinned.RTOL`` with the same NaN
+pattern, and every decision (which samples are spikes) exactly. Every
+reference is the original Python code, kept in the module next to its
+replacement.
 """
 
 from __future__ import annotations
 
 import numpy as np
+import pinned
 import pytest
 
 from fluxit import lagsums
@@ -189,8 +195,10 @@ def test_rm_filter_python_matches_the_kernel(seed, width):
               400.0 + np.random.default_rng(seed).standard_normal(400)):
         lc, sc = K.rm_filter(np.ascontiguousarray(y), width)
         lp, sp = DS._rm_filter_py(y, width)
-        assert np.array_equal(lc, lp, equal_nan=True)
-        assert np.array_equal(sc, sp, equal_nan=True)
+        # Levels and slopes are values, not decisions: the same NaN pattern
+        # and the last bits free (a fused multiply-add in the kernel's level).
+        assert lc == pinned.approx(lp)
+        assert sc == pinned.approx(sp)
 
 
 def test_rm_filter_python_rejects_the_widths_the_kernel_rejects():
@@ -226,8 +234,10 @@ def test_vitale21_despikes_alike_on_either_kernel(monkeypatch):
     monkeypatch.setattr(DS, "_rm_filter_c", None)
     monkeypatch.setattr(DS, "_rolling_qn_c", None)
     py = DS.despiking_vitale21(x, 21, 21, seed=7)
+    # The series, the scale and the filter level are values: to the
+    # tolerance, NaN where NaN. Which samples are spikes is a decision: exact.
     for key in ("ts_cleaned", "sigma", "signal"):
-        assert np.array_equal(ref[key], py[key], equal_nan=True), key
+        assert ref[key] == pinned.approx(py[key]), key
     assert ref["spike_loc"] == py["spike_loc"]
 
 
