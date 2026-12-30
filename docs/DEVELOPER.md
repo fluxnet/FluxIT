@@ -406,7 +406,10 @@ uv run --frozen --extra dev pytest --cov=fluxit
 # The Cython kernels (setup.py: _qn.pyx, _despike_kernels.pyx,
 # _timelag_kernels.pyx) are compiled by `uv sync`; rebuild after editing a
 # .pyx or on a fresh clone. Needs a C compiler (MSVC on Windows, clang/gcc
-# elsewhere). The three extensions are optional (setup.py): without a
+# elsewhere). The despike kernel is built without fused multiply-adds
+# (setup.py: -ffp-contract=off on clang/gcc; MSVC does not fuse by default),
+# so its spike decisions are the same on every system.
+# The three extensions are optional (setup.py): without a
 # compiler the install completes and FluxIT runs every kernel's Python
 # version, with a warning pointing to the README's Develop section. The
 # tests that check a compiled kernel is in use (test_qn_kernel.py,
