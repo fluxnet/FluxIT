@@ -15,6 +15,9 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
+import tempfile
+from pathlib import Path
 
 import pytest
 from test_planar_fit_e2e import site as site  # noqa: PLC0414
@@ -33,15 +36,50 @@ def windows_limit(monkeypatch):
                         lambda: (path_limit.WINDOWS_FILE_LIMIT, path_limit.WINDOWS_FOLDER_LIMIT))
 
 
-def _root_of_length(tmp_path, n: int):
-    """A folder under ``tmp_path`` whose absolute path is ``n`` characters."""
-    base = os.path.abspath(str(tmp_path))
-    pad = n - len(base) - 1
-    assert pad > 0, "the test's temporary folder is longer than the root it needs"
-    root = tmp_path / ("r" * pad)
-    root.mkdir()
-    assert len(os.path.abspath(str(root))) == n
-    return root
+@pytest.fixture
+def root_of_length(tmp_path):
+    """Make a folder whose absolute path is ``n`` characters.
+
+    Under ``tmp_path`` when it is short enough. The test's temporary folder
+    is as long as the system makes it (macOS's runs past a hundred
+    characters), so otherwise the folder goes in a temporary folder of its
+    own under a shorter root the system has (its temporary folder, then
+    ``/tmp``), taken by its real path so that no link lengthens it, and
+    removed afterwards. Only when no root is short enough is the test
+    skipped."""
+    made: list[str] = []
+
+    def make(n: int) -> Path:
+        base = os.path.abspath(str(tmp_path))
+        if len(base) + 1 >= n:
+            base = None
+            for short in dict.fromkeys(os.path.realpath(r) for r in _short_roots()):
+                if not os.path.isdir(short):
+                    continue
+                own = os.path.realpath(tempfile.mkdtemp(prefix="fx", dir=short))
+                if len(own) + 1 < n:
+                    made.append(own)
+                    base = own
+                    break
+                shutil.rmtree(own, ignore_errors=True)
+            if base is None:
+                pytest.skip(f"no folder on this system is short enough to hold a root of {n} "
+                            f"characters (the test's temporary folder is {len(str(tmp_path))})")
+        root = Path(base) / ("r" * (n - len(base) - 1))
+        root.mkdir()
+        assert len(os.path.abspath(str(root))) == n
+        return root
+
+    yield make
+    for own in made:
+        shutil.rmtree(own, ignore_errors=True)
+
+
+def _short_roots() -> list[str]:
+    roots = [tempfile.gettempdir()]
+    if os.name != "nt":
+        roots += ["/tmp", "/var/tmp"]
+    return roots
 
 
 def _as_the_app_names_it(site, root):
@@ -59,13 +97,13 @@ def _as_the_app_names_it(site, root):
     return out
 
 
-def test_the_run_bench_066_lost_finishes_under_its_root_and_station_name(site, tmp_path,
+def test_the_run_bench_066_lost_finishes_under_its_root_and_station_name(site, root_of_length,
                                                                           windows_limit):
     site["cli"]("onboard", "ec")
     site["cli"]("reduce")
     # 115 is the longest root this station name and the host's naming leave:
     # the checkpoint beside the output is root + 144 characters.
-    out = _as_the_app_names_it(site, _root_of_length(tmp_path, 115))
+    out = _as_the_app_names_it(site, root_of_length(115))
     site["cli"]("process")
 
     (output,) = out.glob(f"fluxit__{RUN_ID}__*__output.csv")
@@ -84,10 +122,10 @@ def test_the_run_bench_066_lost_finishes_under_its_root_and_station_name(site, t
 
 
 def test_a_root_too_long_for_the_runs_files_is_refused_in_words_before_anything_runs(
-        site, tmp_path, windows_limit):
+        site, root_of_length, windows_limit):
     site["cli"]("onboard", "ec")
     site["cli"]("reduce")
-    out = _as_the_app_names_it(site, _root_of_length(tmp_path, 140))
+    out = _as_the_app_names_it(site, root_of_length(140))
     with pytest.raises(PathRefusal) as refused:
         site["cli"]("process")
     words = str(refused.value)
@@ -96,16 +134,17 @@ def test_a_root_too_long_for_the_runs_files_is_refused_in_words_before_anything_
     assert not list(out.glob("*.csv")), "the run computed nothing"
 
 
-def test_an_output_folder_past_the_limit_is_refused_before_it_is_made(site, tmp_path,
+def test_an_output_folder_past_the_limit_is_refused_before_it_is_made(site, root_of_length,
                                                                       windows_limit):
-    out = _as_the_app_names_it(site, _root_of_length(tmp_path, 200))
+    out = _as_the_app_names_it(site, root_of_length(200))
     with pytest.raises(PathRefusal, match="cannot write its output folder"):
         site["cli"]("process")
     assert not out.exists()
 
 
-def test_a_kept_copy_past_the_limit_is_refused_and_nothing_is_written(tmp_path, windows_limit):
-    root = _root_of_length(tmp_path, 120)
+def test_a_kept_copy_past_the_limit_is_refused_and_nothing_is_written(root_of_length,
+                                                                       windows_limit):
+    root = root_of_length(120)
     src = root / ("a-users-timelag-file-with-a-long-name-" * 3 + ".json")
     src.write_text(json.dumps({"reduction": "x"}), encoding="utf-8")
     output = root / "fluxit__S__20261125T094457Z__output.csv"
@@ -125,9 +164,9 @@ def test_the_objects_folder_is_named_by_the_stamp_or_a_short_hash_never_the_outp
     assert run_objects_dir(tmp_path / "fluxit__QF__output.csv").name != key
 
 
-def test_the_limit_holds_to_the_character(tmp_path, windows_limit):
+def test_the_limit_holds_to_the_character(root_of_length, windows_limit):
     n = 150
-    root = _root_of_length(tmp_path, n)
+    root = root_of_length(n)
     path_limit.check(root / ("x" * (path_limit.WINDOWS_FILE_LIMIT - n - 1)), "a file")
     with pytest.raises(PathRefusal, match="would be 260 characters long"):
         path_limit.check(root / ("x" * (path_limit.WINDOWS_FILE_LIMIT - n)), "a file")
