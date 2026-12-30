@@ -7,7 +7,9 @@ in ``fluxit.lagsums``), and where a C compiler may fuse a multiply and an
 add into one rounding that Python does in two (the repeated-median
 filter's level, ``y - beta*(a - k)`` and its edge extrapolation in
 ``rm_filter``): there the values agree to ``pinned.RTOL`` with the same NaN
-pattern, and every decision (which samples are spikes) exactly. Every
+pattern, and every decision (which samples are spikes) exactly. The
+despike extension is built so that no compiler fuses them (``setup.py``),
+and one test holds ``rm_filter`` to its Python version bit for bit. Every
 reference is the original Python code, kept in the module next to its
 replacement.
 """
@@ -199,6 +201,23 @@ def test_rm_filter_python_matches_the_kernel(seed, width):
         # and the last bits free (a fused multiply-add in the kernel's level).
         assert lc == pinned.approx(lp)
         assert sc == pinned.approx(sp)
+
+
+@pytest.mark.parametrize("seed", range(3))
+@pytest.mark.parametrize("width", [5, 7, 21])
+def test_rm_filter_kernel_rounds_like_python_bit_for_bit(seed, width):
+    """The level is a multiply feeding an add (``y - beta*(a - k)``, and the
+    edge extrapolation ``level[k] + slope[k]*(t - k)``), rounded twice in
+    Python. The extension is built so that no compiler fuses them into one
+    rounding (``setup.py``), so on every system the kernel returns Python's
+    levels and slopes exactly, and the spike decisions taken from them."""
+    K = pytest.importorskip("fluxit.steps.raw._despike_kernels")
+    for y in (_quantised(400, seed),
+              400.0 + np.random.default_rng(seed).standard_normal(400)):
+        lc, sc = K.rm_filter(np.ascontiguousarray(y), width)
+        lp, sp = DS._rm_filter_py(y, width)
+        assert np.array_equal(lc, lp, equal_nan=True)
+        assert np.array_equal(sc, sp, equal_nan=True)
 
 
 def test_rm_filter_python_rejects_the_widths_the_kernel_rejects():
